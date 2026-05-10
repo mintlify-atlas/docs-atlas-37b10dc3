@@ -1,0 +1,211 @@
+---
+title: "Design Rule Checks and Electrical Validation"
+description: "Run DRC and ERC to catch errors, warnings, and info-level issues. Use manufacturer rule templates for JLCPCB, PCBWay, and OSHPark before ordering PCBs."
+---
+
+ProtoPulse's Validation view runs automated checks across your design to catch problems before you commit to fabrication. It combines an Electrical Rule Check (ERC) for schematic correctness with a Design Rule Check (DRC) for PCB physical constraints, surfacing every finding with a severity level, affected component, human-readable description, and suggested fix.
+
+## Two types of validation
+
+### ERC — Electrical Rule Check
+
+The ERC validates the logical correctness of your schematic. It checks that your circuit is wired in a way that makes electrical sense, independent of any physical layout constraints.
+
+ERC runs from two places: the **ERC Panel** inside the Schematic view for immediate feedback while editing, and the **Validation view** for a full design-wide report.
+
+**What ERC checks:**
+
+| Rule | Default severity | What it detects |
+|------|-----------------|-----------------|
+| Unconnected pin | Warning | Pins with no connection and no no-connect marker placed |
+| Shorted power | Error | Two or more power nets connected together |
+| Floating input | Warning | Input pins with no driving source |
+| Missing bypass capacitor | Warning | Power pins without a nearby decoupling capacitor |
+| Driver conflict | Error | Multiple output drivers connected to the same net |
+| No-connect connected | Warning | A no-connect marker that also has a net connected to it |
+| Power net unnamed | Warning | Power nets that have not been assigned a name |
+
+### DRC — Design Rule Check
+
+The DRC validates the physical layout of your PCB against manufacturing constraints. It checks that your traces, pads, and other copper features can actually be manufactured by a fab house without defects.
+
+**What DRC checks:**
+
+| Rule type | What it enforces |
+|-----------|-----------------|
+| `min-trace-width` | Copper traces meet the minimum width for the selected process |
+| `min-clearance` | Spacing between copper features (trace-to-trace, trace-to-pad) |
+| `pad-size` | Pad outer diameter and drill diameter meet minimum sizes |
+| `annular-ring` | Copper ring around a drilled hole is wide enough |
+| `trace-to-edge` | Traces stay a safe distance from the board edge |
+| `solder-mask` | Solder mask dam width and expansion around pads |
+| `via-in-pad` | Vias placed inside SMD pads (a DFM concern) |
+| `silk-overlap` | Silkscreen text or lines overlap copper pads |
+| `courtyard-overlap` | Component courtyards overlap each other |
+| `pin-spacing` | Pin pitch matches standard assembly equipment tolerances |
+
+## Issue severity levels
+
+Every validation finding is assigned one of three severity levels:
+
+| Severity | Colour | Meaning |
+|----------|--------|---------|
+| **Error** | Red | A critical problem that must be fixed before fabrication. For example: driver conflict on a net, or trace width below the fab minimum. |
+| **Warning** | Yellow | A potential problem worth investigating. For example: no ESD protection on a USB-C port, or low-stock component. |
+| **Info** | Blue | A suggestion or best practice. For example: consider adding a watchdog timer, or a reference designator convention to follow. |
+
+## What each issue shows
+
+Every issue card in the Validation view displays:
+
+- **Severity icon** — colour-coded for instant triage
+- **Description** — a plain-English explanation of the problem (e.g., "SPI bus contention possible without proper CS management")
+- **Affected component** — the reference designator or component name involved
+- **Suggested fix** — a green-highlighted recommendation for resolving the issue
+
+## Resolving and dismissing issues
+
+**Marking an issue resolved:**
+
+Hover over an issue card to reveal the **Mark Resolved** button. Click it to remove the issue from the list. A toast notification confirms the action. Use this after you have made a change in the schematic or layout that addresses the problem.
+
+**Dismissing an issue:**
+
+Right-click an issue card and select **Dismiss Issue**. You will be asked to confirm, because dismissing removes the issue without verifying that the underlying problem has been fixed. Use dismissal for issues you have consciously decided to accept (for example, an info-level suggestion that does not apply to your design).
+
+When all issues are resolved or dismissed, the Validation view displays a green **"All Systems Nominal"** message.
+
+**Additional right-click options:**
+
+- **View in Architecture** — jump to the Architecture view to see the affected component in context
+- **Copy Issue Details** — copy the issue description to the clipboard
+
+## Manufacturer rule templates
+
+Before sending your board to a fab house, apply the corresponding manufacturer rule template to validate your design against that fab's actual capabilities. ProtoPulse ships with templates for the three most popular low-cost PCB services.
+
+<AccordionGroup>
+  <Accordion title="What does each manufacturer template check?">
+    <Tabs>
+      <Tab title="JLCPCB">
+        ProtoPulse includes two JLCPCB templates:
+
+        **JLCPCB 2-Layer** (standard PCB service):
+
+        | Rule | Minimum value |
+        |------|--------------|
+        | Trace width | 0.127 mm (5 mil) |
+        | Trace clearance | 0.127 mm (5 mil) |
+        | Drill diameter | 0.3 mm |
+        | Pad outer diameter | 0.6 mm |
+        | Annular ring | 0.13 mm |
+        | Trace-to-edge clearance | 0.3 mm |
+        | Solder mask dam | 0.1 mm |
+        | Courtyard clearance | 0.25 mm |
+
+        **JLCPCB 4-Layer** (tighter tolerances on inner layers):
+
+        | Rule | Minimum value |
+        |------|--------------|
+        | Trace width | 0.09 mm |
+        | Trace clearance | 0.09 mm |
+        | Drill diameter | 0.2 mm |
+        | Pad outer diameter | 0.6 mm |
+        | Annular ring | 0.13 mm |
+
+        Via-in-pad, silk-overlap, courtyard-overlap, and solder-mask rules are enforced as warnings on both templates.
+      </Tab>
+      <Tab title="PCBWay">
+        **PCBWay Standard**:
+
+        | Rule | Minimum value |
+        |------|--------------|
+        | Trace width | 0.1 mm (4 mil) |
+        | Trace clearance | 0.1 mm (4 mil) |
+        | Drill diameter | 0.2 mm |
+        | Pad outer diameter | 0.5 mm |
+        | Annular ring | 0.1 mm |
+        | Trace-to-edge clearance | 0.25 mm |
+        | Solder mask dam | 0.08 mm |
+        | Courtyard clearance | 0.2 mm |
+
+        PCBWay allows slightly tighter trace/space than JLCPCB's 2-layer service, and has a smaller solder mask dam minimum.
+      </Tab>
+      <Tab title="OSHPark">
+        ProtoPulse includes two OSHPark templates:
+
+        **OSHPark 2-Layer** (After Dark service):
+
+        | Rule | Minimum value |
+        |------|--------------|
+        | Trace width | 0.152 mm (6 mil) |
+        | Trace clearance | 0.152 mm (6 mil) |
+        | Drill diameter | 0.254 mm (10 mil) |
+        | Pad outer diameter | 0.7 mm |
+        | Annular ring | 0.178 mm |
+        | Trace-to-edge clearance | 0.381 mm |
+
+        **OSHPark 4-Layer**:
+
+        | Rule | Minimum value |
+        |------|--------------|
+        | Trace width | 0.127 mm (5 mil) |
+        | Trace clearance | 0.127 mm (5 mil) |
+        | Drill diameter | 0.254 mm (10 mil) |
+        | Pad outer diameter | 0.7 mm |
+        | Annular ring | 0.178 mm |
+
+        OSHPark has larger annular ring and trace-to-edge minimums than JLCPCB and PCBWay, reflecting their premium process with tighter quality tolerances.
+      </Tab>
+    </Tabs>
+  </Accordion>
+</AccordionGroup>
+
+To apply a manufacturer template, open the Validation view, click **Select Template**, choose the appropriate fab and layer count, and click **Run DRC Checks**. Issues that violate that template's rules are flagged as errors.
+
+## Running validation via the UI vs via AI
+
+<Tabs>
+  <Tab title="Via the UI">
+    <Steps>
+      <Step title="Open the Validation view">
+        Click **Validation** in the main tab bar.
+      </Step>
+      <Step title="Select a manufacturer template (optional)">
+        Click **Select Template** and choose JLCPCB, PCBWay, or OSHPark if you want to validate against a specific fab's rules.
+      </Step>
+      <Step title="Run DRC checks">
+        Click the **Run DRC Checks** button. ProtoPulse analyses your design and populates the issues list.
+      </Step>
+      <Step title="Triage the results">
+        Review each issue card. Resolve errors first, then warnings, then info items.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Via the AI">
+    Type any of the following in the AI chat panel:
+
+    - "Run validation" or "Check my design" — runs DRC and ERC and reports findings
+    - "Run a design rule check for JLCPCB" — applies the JLCPCB 2-layer template
+    - "Analyse the power budget for this design" — a specialised check beyond standard DRC
+    - "Check voltage domains" — validates that components on different voltage rails are not inadvertently connected
+    - "Run a DFM check" — design-for-manufacturability analysis
+
+    The AI can also **auto-fix** certain issues. For example: "Fix all the missing bypass capacitor warnings" will add decoupling capacitors to the schematic and update the BOM. Destructive auto-fix actions always show a confirmation dialog before proceeding.
+  </Tab>
+</Tabs>
+
+<CardGroup cols={2}>
+  <Card title="Schematic Capture" icon="microchip" href="/features/schematic-capture">
+    Run ERC inline while editing your schematic in the ERC Panel.
+  </Card>
+  <Card title="Export Formats" icon="file-export" href="/features/export-formats">
+    The DRC gate validates critical errors before generating manufacturing files.
+  </Card>
+  <Card title="AI Tool Actions Reference" icon="robot" href="/ai/tools-reference">
+    Full reference for the 9 AI validation tools including auto-fix and DFM.
+  </Card>
+  <Card title="Component Editor" icon="pen-ruler" href="/features/component-editor">
+    Define accurate PCB footprints so DRC catches real clearance violations.
+  </Card>
+</CardGroup>

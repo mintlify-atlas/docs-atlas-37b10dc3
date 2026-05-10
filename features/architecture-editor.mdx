@@ -1,0 +1,92 @@
+---
+title: "Architecture Editor — System Block Diagrams"
+description: "Build system block diagrams with typed signal edges. Drag components from the library and connect them with SPI, I2C, UART, USB, Power, and GPIO signal types."
+---
+
+The Architecture Editor is where every ProtoPulse project begins. It gives you an interactive block diagram canvas — powered by React Flow — where you lay out the major components of your system and define how they communicate before touching a single schematic wire.
+
+## The block diagram canvas
+
+The canvas is a freeform, pannable, zoomable surface. Each block represents a high-level system component (an MCU, a sensor module, a power regulator). Edges between blocks carry a signal type that defines what protocol or power domain connects them.
+
+This is intentionally high-level. The Architecture view answers "what components are in my design and how do they talk?" — the Schematic view handles the detailed wiring.
+
+## Component categories
+
+Open the **Asset Manager** panel (left sidebar) to browse the built-in component library. Components are organized into seven categories:
+
+| Category | Examples |
+|----------|----------|
+| **MCU** | Arduino Mega, ESP32, STM32, ATmega328 |
+| **Sensor** | Temperature, IMU, distance, light sensors |
+| **Power** | LDO regulators, DC-DC converters, battery management |
+| **Communication** | Wi-Fi, Bluetooth, CAN, RS-485 modules |
+| **Connector** | USB-C, JST, barrel jack, pin headers |
+| **Memory** | Flash, EEPROM, SD card, FRAM |
+| **Actuator** | Motor drivers, servos, relays, solenoids |
+
+Drag any component from the panel onto the canvas to place it.
+
+## Signal edge types
+
+When you connect two components by drawing a line from one port to another, ProtoPulse asks you to choose a signal type. The edge color and label reflect the protocol:
+
+| Signal type | Color | Typical use |
+|-------------|-------|-------------|
+| **SPI** | Blue | High-speed sensor readout, SD cards, flash memory |
+| **I2C** | Purple | Low-pin-count sensors, EEPROMs, displays |
+| **UART** | Orange | Debug output, GPS modules, serial peripherals |
+| **USB** | Green | USB-C connectivity, DFU programming |
+| **Power** | Red | Supply rails — 3.3 V, 5 V, VBAT |
+| **GPIO** | Gray | Digital control lines, interrupts, LEDs |
+
+## Adding and connecting components
+
+<Steps>
+  <Step title="Open the Asset Manager">
+    Click the **Assets** tab in the left sidebar to expand the component library browser.
+  </Step>
+  <Step title="Drag a component onto the canvas">
+    Find the component you want and drag it onto the canvas. It appears as a labeled block with connection ports on its edges.
+  </Step>
+  <Step title="Draw a connection">
+    Hover over a port handle on the source component until it highlights, then drag to a port on the destination component. Release to create the edge. A dialog prompts you to choose the signal type.
+  </Step>
+  <Step title="Label and annotate">
+    Double-click any node or edge to rename it or add a description. Use descriptive labels — the AI assistant uses these names when generating schematics.
+  </Step>
+</Steps>
+
+## Context menu actions
+
+Right-click any node or edge to open the context menu:
+
+- **Edit properties** — change name, description, component category
+- **Duplicate** — copy the node with its configuration
+- **Delete** — remove the node and all its edges
+- **Set pin map** — assign schematic pin assignments to architecture ports (useful before AI schematic generation)
+
+## Working with the AI assistant
+
+The AI Assistant has full read/write access to the architecture diagram. You can describe a system in plain English and watch it build:
+
+> *"Add an ESP32 as the main controller, a BME280 temperature sensor connected via I2C, a 3.3 V LDO regulator powered from USB-C, and a status LED on GPIO."*
+
+The AI will place each node and draw the typed edges automatically. See [AI Overview](/ai/overview) for more.
+
+## Transitioning to the schematic
+
+Once your block diagram captures the system intent, switch to **Schematic** view to start detailed circuit capture. The architecture nodes serve as a reference — the AI can use your block diagram to generate a starting schematic, preserving the component choices and signal types you defined.
+
+<Tip>
+Label your architecture nodes with specific part numbers (e.g., "ESP32-S3" instead of just "MCU") before asking the AI to generate the schematic. It uses these names to select appropriate library components.
+</Tip>
+
+<CardGroup cols={2}>
+  <Card title="Schematic Capture" icon="microchip" href="/features/schematic-capture">
+    Move from block diagram to detailed circuit schematic.
+  </Card>
+  <Card title="AI Assistant" icon="robot" href="/ai/overview">
+    Let the AI generate architecture diagrams from a text description.
+  </Card>
+</CardGroup>

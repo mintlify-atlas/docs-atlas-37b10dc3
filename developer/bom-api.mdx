@@ -1,0 +1,416 @@
+---
+title: "BOM API — Items, Snapshots, and Lifecycle"
+description: "REST endpoints for bill of materials management: add and update BOM items, take version snapshots, compare revisions, and track component lifecycle status."
+---
+
+The BOM API covers three connected capabilities: managing the line items in your bill of materials, taking point-in-time snapshots for revision control, and tracking the production lifecycle status of individual components. All endpoints are scoped to a project via `:id` in the URL path and require a valid `X-Session-Id` header.
+
+<Note>
+The `bom_items` table uses soft deletes — DELETE sets a `deleted_at` timestamp rather than removing the row. All read queries automatically filter soft-deleted items. The `total_price` field is computed server-side as `quantity × unit_price` and cannot be set directly.
+</Note>
+
+## BOM items
+
+BOM items are the individual components listed in your bill of materials. Each item carries part number, manufacturer, quantity, pricing, supplier, stock status, and a lifecycle link.
+
+### Endpoints
+
+<Tabs>
+  <Tab title="List items">
+    **`GET /api/projects/:id/bom`**
+
+    Returns all active (non-deleted) BOM items for a project. Paginated (`limit`, `offset`, `sort`).
+
+    ```bash
+    curl "http://localhost:5000/api/projects/1/bom?limit=50" \
+      -H "X-Session-Id: $SESSION"
+    ```
+
+    ```json
+    {
+      "data": [
+        {
+          "id": 1,
+          "projectId": 1,
+          "partNumber": "RC0402FR-0710KL",
+          "manufacturer": "Yageo",
+          "description": "10k Ohm 1% 0.0625W resistor, 0402",
+          "quantity": 10,
+          "unitPrice": "0.0120",
+          "totalPrice": "0.1200",
+          "supplier": "DigiKey",
+          "stock": 500,
+          "status": "In Stock",
+          "leadTime": null,
+          "updatedAt": "2026-01-12T14:00:00.000Z"
+        }
+      ],
+      "total": 1
+    }
+    ```
+  </Tab>
+  <Tab title="Get item">
+    **`GET /api/projects/:id/bom/:bomId`**
+
+    Returns a single BOM item.
+
+    ```bash
+    curl http://localhost:5000/api/projects/1/bom/1 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+  <Tab title="Add item">
+    **`POST /api/projects/:id/bom`**
+
+    Adds a new line item to the BOM. Returns `201 Created` with the full item including the server-computed `totalPrice`.
+
+    <ParamField body="partNumber" type="string" required>
+      Manufacturer or distributor part number.
+    </ParamField>
+
+    <ParamField body="manufacturer" type="string" required>
+      Manufacturer name, for example `"Texas Instruments"`.
+    </ParamField>
+
+    <ParamField body="description" type="string" required>
+      Human-readable description of the component.
+    </ParamField>
+
+    <ParamField body="quantity" type="number" required default="1">
+      Quantity needed. Must be a positive integer.
+    </ParamField>
+
+    <ParamField body="unitPrice" type="string" required>
+      Price per unit as a decimal string, for example `"0.0120"`. Up to 4 decimal places.
+    </ParamField>
+
+    <ParamField body="supplier" type="string" required>
+      Distributor name, for example `"DigiKey"` or `"Mouser"`.
+    </ParamField>
+
+    <ParamField body="stock" type="number" required default="0">
+      Current stock on hand.
+    </ParamField>
+
+    <ParamField body="status" type="string" default="In Stock">
+      Stock status. One of `In Stock`, `Low Stock`, `Out of Stock`, or `On Order`.
+    </ParamField>
+
+    <ParamField body="leadTime" type="string">
+      Lead time description, for example `"2 weeks"`. Optional.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:5000/api/projects/1/bom \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "partNumber": "RC0402FR-0710KL",
+        "manufacturer": "Yageo",
+        "description": "10k Ohm 1% 0.0625W resistor, 0402",
+        "quantity": 10,
+        "unitPrice": "0.0120",
+        "supplier": "DigiKey",
+        "stock": 500,
+        "status": "In Stock"
+      }'
+    ```
+  </Tab>
+  <Tab title="Update item">
+    **`PATCH /api/projects/:id/bom/:bomId`**
+
+    Partially updates a BOM item. All fields are optional. If you update `quantity` or `unitPrice`, `totalPrice` is recomputed automatically.
+
+    <ParamField body="quantity" type="number">
+      New quantity.
+    </ParamField>
+
+    <ParamField body="unitPrice" type="string">
+      New unit price as a decimal string.
+    </ParamField>
+
+    <ParamField body="status" type="string">
+      Updated stock status.
+    </ParamField>
+
+    <ParamField body="stock" type="number">
+      Updated stock on hand.
+    </ParamField>
+
+    <ParamField body="leadTime" type="string">
+      Updated lead time description.
+    </ParamField>
+
+    ```bash
+    curl -X PATCH http://localhost:5000/api/projects/1/bom/1 \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{"quantity": 20, "status": "Low Stock"}'
+    ```
+  </Tab>
+  <Tab title="Delete item">
+    **`DELETE /api/projects/:id/bom/:bomId`**
+
+    Soft-deletes a BOM item. The item is no longer returned by the list endpoint but remains in the database for audit and snapshot purposes. Returns `204 No Content`.
+
+    ```bash
+    curl -X DELETE http://localhost:5000/api/projects/1/bom/1 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+</Tabs>
+
+### BOM CSV export
+
+**`POST /api/projects/:projectId/export/bom`**
+
+Exports the BOM as a CSV file. The response is a file download with `Content-Type: text/csv`.
+
+<ParamField body="bomFormat" type="string" default="generic">
+  Output format. One of `generic`, `jlcpcb`, `mouser`, or `digikey`. Each format uses column headers and ordering compatible with that distributor's upload tool.
+</ParamField>
+
+<ParamField body="includeHeader" type="boolean" default="true">
+  Whether to include a header row in the CSV.
+</ParamField>
+
+<ParamField body="groupByPartNumber" type="boolean" default="false">
+  When `true`, collapses duplicate part numbers and sums their quantities.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:5000/api/projects/1/export/bom \
+  -H "X-Session-Id: $SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{"bomFormat": "jlcpcb"}' \
+  -o bom-jlcpcb.csv
+```
+
+## BOM snapshots
+
+A **BOM snapshot** captures the complete state of your BOM at a point in time. Snapshots are immutable — you cannot edit a snapshot after it is created, only delete it or compare it against another state. Use snapshots before major design changes to establish a baseline you can diff against later.
+
+### Response fields
+
+<ResponseField name="id" type="number" required>
+  Snapshot ID.
+</ResponseField>
+
+<ResponseField name="projectId" type="number" required>
+  ID of the owning project.
+</ResponseField>
+
+<ResponseField name="label" type="string" required>
+  Human-readable name for the snapshot, for example `"Pre-review BOM v1.2"`.
+</ResponseField>
+
+<ResponseField name="snapshotData" type="array" required>
+  The full array of `BomItem` objects captured at snapshot time. This is a static copy — changes to live BOM items after snapshot creation do not affect this field.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string" required>
+  ISO 8601 timestamp of when the snapshot was taken.
+</ResponseField>
+
+### Endpoints
+
+<Tabs>
+  <Tab title="List snapshots">
+    **`GET /api/projects/:id/bom-snapshots`**
+
+    Returns all snapshots for a project, newest first.
+
+    ```bash
+    curl http://localhost:5000/api/projects/1/bom-snapshots \
+      -H "X-Session-Id: $SESSION"
+    ```
+
+    ```json
+    {
+      "data": [
+        {
+          "id": 2,
+          "projectId": 1,
+          "label": "Pre-review BOM v1.2",
+          "snapshotData": [...],
+          "createdAt": "2026-01-15T10:00:00.000Z"
+        }
+      ],
+      "total": 2
+    }
+    ```
+  </Tab>
+  <Tab title="Take snapshot">
+    **`POST /api/projects/:id/bom-snapshots`**
+
+    Creates a snapshot of the current BOM state. The server fetches all active BOM items at this moment and stores them in `snapshotData`. Returns `201 Created`.
+
+    <ParamField body="label" type="string" required>
+      Human-readable label for this snapshot. Between 1 and 200 characters.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:5000/api/projects/1/bom-snapshots \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{"label": "Pre-review BOM v1.2"}'
+    ```
+
+    ```json
+    {
+      "id": 2,
+      "projectId": 1,
+      "label": "Pre-review BOM v1.2",
+      "snapshotData": [
+        {
+          "id": 1,
+          "partNumber": "RC0402FR-0710KL",
+          "quantity": 10,
+          "unitPrice": "0.0120"
+        }
+      ],
+      "createdAt": "2026-01-15T10:00:00.000Z"
+    }
+    ```
+  </Tab>
+  <Tab title="Delete snapshot">
+    **`DELETE /api/projects/:id/bom-snapshots/:snapshotId`**
+
+    Permanently deletes a snapshot. Returns `204 No Content`.
+
+    ```bash
+    curl -X DELETE http://localhost:5000/api/projects/1/bom-snapshots/2 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+</Tabs>
+
+### BOM diff
+
+**`POST /api/projects/:id/bom-diff`**
+
+Computes a structured diff between a saved snapshot and the current live BOM. The diff engine (`shared/bom-diff.ts`) categorises each change as `added`, `removed`, or `modified`.
+
+<ParamField body="snapshotId" type="number" required>
+  ID of the snapshot to compare against. The server fetches the snapshot's `snapshotData` and compares it to the current active BOM items.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:5000/api/projects/1/bom-diff \
+  -H "X-Session-Id: $SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{"snapshotId": 2}'
+```
+
+```json
+{
+  "added": [
+    {
+      "partNumber": "GRM188R61A106KE69D",
+      "description": "100uF ceramic capacitor",
+      "quantity": 4
+    }
+  ],
+  "removed": [],
+  "modified": [
+    {
+      "partNumber": "RC0402FR-0710KL",
+      "changes": {
+        "quantity": {"from": 10, "to": 20}
+      }
+    }
+  ],
+  "unchanged": 3
+}
+```
+
+## Component lifecycle
+
+The **component lifecycle** resource tracks the production status of parts used in your design — whether they are active, not recommended for new designs (NRND), end-of-life, or discontinued. Each lifecycle entry can be linked to a BOM item and includes alternate part numbers and data source provenance.
+
+### Endpoints
+
+<Tabs>
+  <Tab title="List entries">
+    **`GET /api/projects/:id/lifecycle`**
+
+    Returns all lifecycle entries for a project.
+
+    ```bash
+    curl http://localhost:5000/api/projects/1/lifecycle \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+  <Tab title="Create entry">
+    **`POST /api/projects/:id/lifecycle`**
+
+    Creates or upserts a lifecycle entry. If an entry already exists for the `partNumber`, it is updated in place.
+
+    <ParamField body="partNumber" type="string" required>
+      Part number for the component being tracked. Maximum 100 characters.
+    </ParamField>
+
+    <ParamField body="manufacturer" type="string">
+      Manufacturer name. Maximum 200 characters.
+    </ParamField>
+
+    <ParamField body="lifecycleStatus" type="string" default="active">
+      Current lifecycle status. Common values: `active`, `nrnd` (not recommended for new designs), `eol` (end of life), `discontinued`.
+    </ParamField>
+
+    <ParamField body="bomItemId" type="number">
+      ID of the related `bom_items` record, if any. Links this lifecycle entry to a specific BOM line item.
+    </ParamField>
+
+    <ParamField body="alternatePartNumbers" type="string">
+      Comma-separated list of alternate part numbers that can be substituted.
+    </ParamField>
+
+    <ParamField body="dataSource" type="string">
+      Source of the lifecycle data, for example `"IHS Markit"` or `"manufacturer website"`. Maximum 100 characters.
+    </ParamField>
+
+    <ParamField body="notes" type="string">
+      Free-text notes about the lifecycle status.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:5000/api/projects/1/lifecycle \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "partNumber": "LM317T",
+        "manufacturer": "Texas Instruments",
+        "lifecycleStatus": "nrnd",
+        "alternatePartNumbers": "LM317DCYR,LM317MDCYR",
+        "notes": "Prefer LM317DCYR (SOT-223 package) for new designs"
+      }'
+    ```
+  </Tab>
+  <Tab title="Update entry">
+    **`PATCH /api/projects/:id/lifecycle/:entryId`**
+
+    Partially updates a lifecycle entry. All fields are optional.
+
+    ```bash
+    curl -X PATCH http://localhost:5000/api/projects/1/lifecycle/3 \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{"lifecycleStatus": "eol"}'
+    ```
+  </Tab>
+  <Tab title="Delete entry">
+    **`DELETE /api/projects/:id/lifecycle/:entryId`**
+
+    Deletes a lifecycle entry. Returns `204 No Content`.
+
+    ```bash
+    curl -X DELETE http://localhost:5000/api/projects/1/lifecycle/3 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+</Tabs>
+
+<Tip>
+You can ask the AI assistant to automatically populate lifecycle status for components in your BOM. The AI uses its BOM tools to call `create_bom_snapshot` before major changes and can cross-reference the component lifecycle table to flag NRND and EOL parts during design review.
+</Tip>

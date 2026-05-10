@@ -1,0 +1,494 @@
+---
+title: "Circuit API — Designs, Instances, Nets, and Wires"
+description: "REST endpoints for managing circuit designs, placing component instances, drawing nets and wires, running ERC, and controlling PCB layout in ProtoPulse."
+---
+
+The circuit API covers everything needed to build and manipulate a schematic inside ProtoPulse. It is split across 13 routers registered in `server/circuit-routes/`: circuit designs, component instances, nets, wires, netlist generation, hierarchical sheets, auto-routing, expansion, import, export, and simulations. This page covers the five most commonly used resource groups — designs, instances, nets, wires, ERC, and auto-routing — with request schemas and curl examples for every operation.
+
+<Note>
+All circuit endpoints require a valid `X-Session-Id` header. See [REST API Overview](/developer/api-overview) for authentication details.
+</Note>
+
+## Circuit designs
+
+A **circuit design** is the top-level container for a schematic. Every project can have multiple circuit designs (for example, separate sheets for power supply and signal processing). Circuit designs belong to a project and can optionally have a `parentDesignId` to form a hierarchical sheet tree.
+
+### Endpoints
+
+<Tabs>
+  <Tab title="List designs">
+    **`GET /api/projects/:projectId/circuits`**
+
+    Returns all circuit designs for a project.
+
+    ```bash
+    curl http://localhost:5000/api/projects/1/circuits \
+      -H "X-Session-Id: $SESSION"
+    ```
+
+    ```json
+    {
+      "data": [
+        {
+          "id": 1,
+          "projectId": 1,
+          "name": "Main Circuit",
+          "description": null,
+          "settings": {},
+          "version": 3,
+          "createdAt": "2026-01-10T09:00:00.000Z",
+          "updatedAt": "2026-01-12T14:30:00.000Z"
+        }
+      ],
+      "total": 1
+    }
+    ```
+  </Tab>
+  <Tab title="Get design">
+    **`GET /api/projects/:projectId/circuits/:id`**
+
+    Returns a single circuit design. The response includes an `ETag` header with the current version.
+
+    ```bash
+    curl http://localhost:5000/api/projects/1/circuits/1 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+  <Tab title="Create design">
+    **`POST /api/projects/:projectId/circuits`**
+
+    Creates a new circuit design. Returns `201 Created` with the created object.
+
+    <ParamField body="name" type="string" required>
+      Display name for the circuit design. Minimum 1 character.
+    </ParamField>
+
+    <ParamField body="description" type="string">
+      Optional description. Can be `null`.
+    </ParamField>
+
+    <ParamField body="parentDesignId" type="number">
+      ID of a parent circuit design. Set this to create a hierarchical sub-sheet.
+    </ParamField>
+
+    <ParamField body="settings" type="object">
+      Circuit display settings. Known fields include `gridSize`, `powerSymbols`, `noConnectMarkers`, `netLabels`, and `annotations`. Additional unknown fields are passed through for forward compatibility.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:5000/api/projects/1/circuits \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{"name": "Power Supply", "description": "3.3V LDO section"}'
+    ```
+  </Tab>
+  <Tab title="Update design">
+    **`PATCH /api/projects/:projectId/circuits/:id`**
+
+    Partially updates a circuit design. All body fields are optional. Supply an `If-Match: "<version>"` header to enable optimistic concurrency — the server returns `409 Conflict` if the version has changed.
+
+    <ParamField body="name" type="string">
+      New name. Minimum 1 character.
+    </ParamField>
+
+    <ParamField body="description" type="string">
+      New description. Can be `null` to clear.
+    </ParamField>
+
+    <ParamField body="settings" type="object">
+      Partial settings update. Merged server-side.
+    </ParamField>
+
+    ```bash
+    curl -X PATCH http://localhost:5000/api/projects/1/circuits/1 \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -H 'If-Match: "3"' \
+      -d '{"name": "Power Supply v2"}'
+    ```
+  </Tab>
+  <Tab title="Delete design">
+    **`DELETE /api/projects/:projectId/circuits/:id`**
+
+    Deletes a circuit design and all its instances, nets, and wires. Returns `204 No Content`.
+
+    ```bash
+    curl -X DELETE http://localhost:5000/api/projects/1/circuits/2 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+</Tabs>
+
+## Component instances
+
+A **component instance** is a placed occurrence of a component part inside a circuit design. It carries position and rotation coordinates for three views: schematic, breadboard, and PCB. Reference designators (R1, C2, U3) are auto-generated if you omit them or send a placeholder ending in `?`.
+
+### Endpoints
+
+<Tabs>
+  <Tab title="List instances">
+    **`GET /api/circuits/:circuitId/instances`**
+
+    Returns all instances in a circuit design. Paginated (`limit`, `offset`, `sort`).
+
+    ```bash
+    curl "http://localhost:5000/api/circuits/1/instances?limit=100" \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+  <Tab title="Place instance">
+    **`POST /api/circuits/:circuitId/instances`**
+
+    Places a new component instance in the circuit. If `referenceDesignator` is omitted or ends with `?`, the server auto-increments the next available designator for that part family (for example, the first resistor becomes `R1`, the second `R2`).
+
+    <ParamField body="partId" type="number">
+      ID of the `component_parts` record to instantiate. Can be `null` for a "bare" instance with no associated part shape.
+    </ParamField>
+
+    <ParamField body="referenceDesignator" type="string">
+      Reference designator such as `R1` or `U3`. Optional — auto-generated if omitted. Send `R?` to auto-assign within the R-series.
+    </ParamField>
+
+    <ParamField body="schematicX" type="number" default="0">
+      X coordinate on the schematic canvas.
+    </ParamField>
+
+    <ParamField body="schematicY" type="number" default="0">
+      Y coordinate on the schematic canvas.
+    </ParamField>
+
+    <ParamField body="schematicRotation" type="number" default="0">
+      Rotation in degrees on the schematic canvas.
+    </ParamField>
+
+    <ParamField body="breadboardX" type="number">
+      X coordinate on the breadboard view. Nullable.
+    </ParamField>
+
+    <ParamField body="breadboardY" type="number">
+      Y coordinate on the breadboard view. Nullable.
+    </ParamField>
+
+    <ParamField body="pcbX" type="number">
+      X coordinate on the PCB layout view. Nullable.
+    </ParamField>
+
+    <ParamField body="pcbY" type="number">
+      Y coordinate on the PCB layout view. Nullable.
+    </ParamField>
+
+    <ParamField body="pcbSide" type="string" default="front">
+      PCB side — `front` or `back`.
+    </ParamField>
+
+    <ParamField body="properties" type="object">
+      Key-value string pairs for component properties such as resistance value, tolerance, or package.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:5000/api/circuits/1/instances \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "partId": 5,
+        "schematicX": 120,
+        "schematicY": 80,
+        "properties": {"value": "10k", "tolerance": "1%"}
+      }'
+    ```
+
+    The server responds with `201 Created` and the full instance object including the auto-assigned `referenceDesignator`.
+  </Tab>
+  <Tab title="Update instance">
+    **`PATCH /api/circuits/:circuitId/instances/:id`**
+
+    Updates position, rotation, or properties for an existing instance. All fields are optional.
+
+    ```bash
+    curl -X PATCH http://localhost:5000/api/circuits/1/instances/12 \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{"schematicX": 200, "schematicY": 100}'
+    ```
+  </Tab>
+  <Tab title="Delete instance">
+    **`DELETE /api/circuits/:circuitId/instances/:id`**
+
+    Removes an instance from the circuit. Returns `204 No Content`.
+
+    ```bash
+    curl -X DELETE http://localhost:5000/api/circuits/1/instances/12 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+</Tabs>
+
+## Nets
+
+A **net** is an electrical connection that links component pins. Nets carry a type (`signal`, `power`, `ground`, or `bus`), an optional voltage label, and structured data for segments (which pins are connected), wire labels, and visual style.
+
+### Endpoints
+
+<Tabs>
+  <Tab title="List nets">
+    **`GET /api/circuits/:circuitId/nets`**
+
+    Returns all nets in a circuit. Paginated.
+
+    ```bash
+    curl http://localhost:5000/api/circuits/1/nets \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+  <Tab title="Create net">
+    **`POST /api/circuits/:circuitId/nets`**
+
+    Creates a new named net.
+
+    <ParamField body="name" type="string" required>
+      Net name. Must be at least 1 character. Conventionally uses names like `VCC`, `GND`, `SDA`, or `~{RST}` for active-low signals.
+    </ParamField>
+
+    <ParamField body="netType" type="string" default="signal">
+      Net type: `signal`, `power`, `ground`, or `bus`.
+    </ParamField>
+
+    <ParamField body="voltage" type="string">
+      Nominal voltage label, for example `"3.3V"` or `"5V"`. Nullable.
+    </ParamField>
+
+    <ParamField body="busWidth" type="number">
+      Bus width for bus-type nets, for example `8` for an 8-bit data bus. Nullable.
+    </ParamField>
+
+    <ParamField body="segments" type="array">
+      Array of connection segments. Each segment links a component instance pin to this net. Accepts the canonical `NetSegment` shape (`{ instanceId, pinId }`), a line-segment shape (`{ x1, y1, x2, y2 }`), or a DSL placeholder `{ irId }`. Defaults to `[]`.
+    </ParamField>
+
+    <ParamField body="labels" type="array">
+      Array of net label objects with position and text. Defaults to `[]`.
+    </ParamField>
+
+    <ParamField body="style" type="object">
+      Visual style overrides such as stroke colour or dash pattern. Defaults to `{}`.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:5000/api/circuits/1/nets \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{"name": "VCC", "netType": "power", "voltage": "3.3V"}'
+    ```
+  </Tab>
+  <Tab title="Update net">
+    **`PATCH /api/circuits/:circuitId/nets/:id`**
+
+    Partially updates a net. Accepts the same fields as the create schema, all optional.
+
+    ```bash
+    curl -X PATCH http://localhost:5000/api/circuits/1/nets/3 \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{"voltage": "5V"}'
+    ```
+  </Tab>
+  <Tab title="Delete net">
+    **`DELETE /api/circuits/:circuitId/nets/:id`**
+
+    Deletes a net and all wires that belong to it (cascade). Returns `204 No Content`.
+
+    ```bash
+    curl -X DELETE http://localhost:5000/api/circuits/1/nets/3 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+</Tabs>
+
+## Wires
+
+A **wire** is the visual representation of a segment of a net in a specific view. Wires belong to a net and store an ordered array of `{x, y}` points defining the wire path. The same net can have multiple wires in the schematic view and separate wires in the breadboard or PCB view.
+
+### Endpoints
+
+<Tabs>
+  <Tab title="List wires">
+    **`GET /api/circuits/:circuitId/wires`**
+
+    Returns all wires in a circuit across all views.
+
+    ```bash
+    curl http://localhost:5000/api/circuits/1/wires \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+  <Tab title="Draw wire">
+    **`POST /api/circuits/:circuitId/wires`**
+
+    Draws a new wire segment for a net.
+
+    <ParamField body="netId" type="number" required>
+      ID of the net this wire belongs to.
+    </ParamField>
+
+    <ParamField body="view" type="string" required>
+      The view this wire is drawn in: `schematic`, `breadboard`, or `pcb`.
+    </ParamField>
+
+    <ParamField body="points" type="array" required>
+      Ordered array of `{ x: number, y: number }` objects defining the wire path. The wire router uses 90-degree segments.
+    </ParamField>
+
+    <ParamField body="layer" type="string" default="front">
+      PCB layer. Only relevant when `view` is `pcb`. Examples: `front`, `back`, `inner1`.
+    </ParamField>
+
+    <ParamField body="width" type="number" default="1.0">
+      Trace width in canvas units.
+    </ParamField>
+
+    <ParamField body="color" type="string">
+      Override wire colour (hex string). Falls back to the net-class colour if omitted.
+    </ParamField>
+
+    <ParamField body="wireType" type="string" default="wire">
+      Wire type. Currently `wire` is the only supported value.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:5000/api/circuits/1/wires \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "netId": 3,
+        "view": "schematic",
+        "points": [
+          {"x": 120, "y": 80},
+          {"x": 200, "y": 80},
+          {"x": 200, "y": 140}
+        ]
+      }'
+    ```
+  </Tab>
+  <Tab title="Update wire">
+    **`PATCH /api/circuits/:circuitId/wires/:id`**
+
+    Updates a wire's path or visual properties.
+
+    ```bash
+    curl -X PATCH http://localhost:5000/api/circuits/1/wires/7 \
+      -H "X-Session-Id: $SESSION" \
+      -H "Content-Type: application/json" \
+      -d '{"width": 2.0}'
+    ```
+  </Tab>
+  <Tab title="Delete wire">
+    **`DELETE /api/circuits/:circuitId/wires/:id`**
+
+    Removes a single wire segment. Returns `204 No Content`. The net itself is not deleted.
+
+    ```bash
+    curl -X DELETE http://localhost:5000/api/circuits/1/wires/7 \
+      -H "X-Session-Id: $SESSION"
+    ```
+  </Tab>
+</Tabs>
+
+## Electrical Rule Check
+
+**`POST /api/projects/:projectId/circuits/:id/erc`** (via the circuit design router)
+
+Runs the Electrical Rule Check engine against a circuit design and returns a list of ERC violations. The ERC engine checks for unconnected pins, conflicting net driver types, floating power rails, missing decoupling capacitors on power pins, and other electrical correctness issues. Results are also written to the `validation_issues` table for the project.
+
+```bash
+curl -X POST http://localhost:5000/api/projects/1/circuits/1/erc \
+  -H "X-Session-Id: $SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+```json
+{
+  "violations": [
+    {
+      "severity": "error",
+      "message": "Pin U1.VCC is unconnected",
+      "instanceId": 4,
+      "pinId": "VCC"
+    },
+    {
+      "severity": "warning",
+      "message": "Net VCC has no power source driver",
+      "netId": 3
+    }
+  ],
+  "passedCount": 12,
+  "failedCount": 2
+}
+```
+
+<Warning>
+ERC must pass before Gerber export. The export endpoint runs a DRC/ERC gate and returns `422 Unprocessable Entity` if violations are present. Fix all `error`-severity violations before exporting manufacturing files.
+</Warning>
+
+## Auto-route
+
+**`POST /api/projects/:projectId/circuits/:id/autoroute`**
+
+Triggers the server-side PCB auto-router, which attempts to connect all component instances on the PCB layout view by generating wire segments for each net. The router uses a grid-based 90-degree routing algorithm.
+
+<ParamField body="gridSize" type="number" default="10">
+  Routing grid pitch in canvas units.
+</ParamField>
+
+<ParamField body="clearance" type="number" default="5">
+  Minimum clearance between traces in canvas units.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:5000/api/projects/1/circuits/1/autoroute \
+  -H "X-Session-Id: $SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{"gridSize": 10, "clearance": 5}'
+```
+
+The response contains the count of nets that were successfully routed and any that could not be completed:
+
+```json
+{
+  "routedNets": 8,
+  "unroutedNets": 1,
+  "message": "Auto-routing complete. 1 net could not be routed — manual routing required."
+}
+```
+
+<Tip>
+After auto-routing, run the ERC endpoint to verify that no pin connections were missed, and review the PCB layout view to confirm that trace clearance rules are met before exporting Gerbers.
+</Tip>
+
+## Inline netlist
+
+**`GET /api/circuits/:circuitId/netlist`**
+
+Generates and returns a netlist for the circuit in JSON format, listing all nets with their connected instance/pin pairs. This is useful for programmatic connectivity analysis without triggering a full export.
+
+```bash
+curl http://localhost:5000/api/circuits/1/netlist \
+  -H "X-Session-Id: $SESSION"
+```
+
+```json
+{
+  "circuitId": 1,
+  "nets": [
+    {
+      "id": 3,
+      "name": "VCC",
+      "netType": "power",
+      "connections": [
+        {"instanceId": 1, "refDes": "U1", "pinId": "VCC"},
+        {"instanceId": 2, "refDes": "C1", "pinId": "+"}
+      ]
+    }
+  ]
+}
+```

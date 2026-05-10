@@ -1,81 +1,174 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
-icon: 'rocket'
+title: "Get started with ProtoPulse"
+description: "Learn how to install ProtoPulse, push the database schema, seed demo data, and design your first circuit with the AI assistant in under 10 minutes."
 ---
 
-## Get started in three steps
+ProtoPulse runs entirely in your browser, but it needs a local backend and a PostgreSQL database to store your designs. This guide walks you through cloning the repository, configuring the environment, and launching the dev server — then shows you how to describe a circuit in plain English and watch the AI build it on screen.
 
-Get your documentation site running locally and make your first customization.
+<Note>
+  ProtoPulse requires **PostgreSQL 14 or newer** and **Node.js 20 or newer**. Have a running PostgreSQL instance and a connection string ready before you begin.
+</Note>
 
-### Step 1: Set up your local environment
+<Steps>
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+<Step title="Clone and install dependencies">
 
-### Step 2: Deploy your changes
+Clone the repository and install npm dependencies:
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+<CodeGroup>
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+```bash npm
+git clone https://github.com/wtyler2505/ProtoPulse.git
+cd ProtoPulse
+npm install
+```
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+```bash yarn
+git clone https://github.com/wtyler2505/ProtoPulse.git
+cd ProtoPulse
+yarn install
+```
 
-### Step 3: Go live
+</CodeGroup>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+This installs the full dependency tree — frontend (React 19, Vite 7, shadcn/ui) and backend (Express 5, Drizzle ORM, Anthropic SDK, Google Generative AI).
+
+</Step>
+
+<Step title="Configure your environment">
+
+Copy the example environment file and fill in the required values:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` in your editor. The two values you must set before the app will start are:
+
+| Variable | Required | Description |
+|---|:---:|---|
+| `DATABASE_URL` | Yes | PostgreSQL connection string, e.g. `postgresql://user:pass@localhost:5432/protopulse` |
+| `API_KEY_ENCRYPTION_KEY` | Production | 32-byte hex string for AES-256-GCM encryption of stored AI API keys. Random per-boot in development. |
+| `PORT` | No | Server listen port. Defaults to `5000`. |
+| `NODE_ENV` | No | `development` or `production`. Defaults to `development`. |
+| `LOG_LEVEL` | No | `debug`, `info`, `warn`, or `error`. Defaults to `info`. |
+| `TRUST_PROXY` | No | Number of proxy hops to trust. Default `0` (off). |
+| `STREAM_TIMEOUT_MS` | No | Activity-based SSE timeout in milliseconds. Default `120000`. |
+| `ADMIN_API_KEY` | No | Shared secret for admin maintenance routes (`/api/admin/*`, `/api/backup/*`). |
+| `DB_POOL_MAX` | No | Override for the database connection pool size. |
+| `CACHE_MAX` | No | Override for the LRU cache size. |
+| `RATE_LIMIT_MAX` | No | Override for the rate limit (requests per 15-minute window). Default `300`. |
+| `DISABLE_AI_FALLBACK` | No | Set to `1` to disable automatic fallback between AI providers. |
+| `PARTS_CATALOG_V2` | No | Set to `true` to enable the unified parts catalog v2 read paths. |
+
+A minimal `.env` for local development looks like this:
+
+```bash
+DATABASE_URL=postgresql://protopulse:protopulse@localhost:5432/protopulse
+NODE_ENV=development
+LOG_LEVEL=info
+PORT=5000
+```
+
+<Warning>
+  Never commit your `.env` file. It is already listed in `.gitignore`, but double-check before pushing. The `API_KEY_ENCRYPTION_KEY` is especially sensitive — it protects stored AI provider API keys.
+</Warning>
+
+</Step>
+
+<Step title="Push the database schema">
+
+Drizzle ORM manages the 27-table PostgreSQL schema. Push it to your database with:
+
+```bash
+npm run db:push
+```
+
+This creates all tables, indexes, and constraints in a single step. You can verify the schema was applied by connecting to your database and listing the tables, or by running `npm run db:studio` to open Drizzle Studio in your browser.
+
+</Step>
+
+<Step title="Start the development server">
+
+```bash
+npm run dev
+```
+
+The server starts on **http://localhost:5000** with Vite HMR enabled. The terminal output confirms when both the Express backend and the Vite frontend are ready.
+
+Open [http://localhost:5000](http://localhost:5000) in your browser. You should see the ProtoPulse workspace with the **Dashboard** view open.
+
+</Step>
+
+<Step title="Seed demo data">
+
+An empty project gives you a blank canvas, which is great for real work but less useful for exploring the tool. Seed a fully populated demo project with a single API call:
+
+```bash
+curl -X POST http://localhost:5000/api/seed
+```
+
+This creates a sample project with architecture nodes, schematic components, BOM items, and validation issues pre-populated — giving you something real to explore in every view.
+
+<Tip>
+  After seeding, switch to the **Architecture** tab to see a populated block diagram, then open **Procurement** to see the BOM with pricing and stock data.
+</Tip>
+
+</Step>
+
+<Step title="Design your first circuit with the AI">
+
+The AI assistant lives in the **right panel** of the workspace. It isn't just a chatbot — it has 82 tool actions that directly modify your design in real time.
+
+To design your first circuit, type a description in the chat panel and press **Enter**:
+
+```
+Design a 3.3V regulated power supply from USB-C input with
+input protection and decoupling capacitors.
+```
+
+The AI will:
+
+1. Add architecture nodes for the USB-C connector, TVS diode, ferrite bead, LDO regulator, and decoupling caps
+2. Wire them together with typed signal edges
+3. Populate the BOM with specific part numbers, pricing, and package types
+4. Run a DRC to verify power domain consistency and flag any missing decoupling
+5. Stream every action to the screen in real time — all undoable
+
+You can keep refining with follow-up messages: *"Add an I2C temperature sensor to the design"* or *"What's the recommended bypass capacitor value for this LDO?"*
+
+</Step>
+
+</Steps>
+
+## Available npm scripts
+
+| Script | Description |
+|---|---|
+| `npm run dev` | Dev server with Vite HMR on port 5000 |
+| `npm run build` | Production build (esbuild backend + Vite frontend) |
+| `npm start` | Run the production build |
+| `npm run check` | TypeScript type check — must pass with zero errors |
+| `npm run db:push` | Sync Drizzle schema to PostgreSQL |
+| `npm run db:generate` | Generate migration files |
+| `npm run db:studio` | Open Drizzle Studio |
+| `npm test` | Run all tests (54 files, 1,553 tests) |
+| `npm run test:watch` | Vitest interactive watch mode |
+| `npm run test:coverage` | Tests with v8 coverage report |
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Workspace overview" icon="layout" href="/workspace-overview">
+    Learn the three-panel layout and how to navigate between the eight design views.
+  </Card>
+  <Card title="AI assistant" icon="robot" href="/ai/overview">
+    See the full list of 82 tool actions and learn how to get the best results from the AI.
+  </Card>
+  <Card title="Architecture editor" icon="diagram-project" href="/features/architecture-editor">
+    Start your design with a system block diagram before moving to schematics.
+  </Card>
+  <Card title="Developer setup" icon="code" href="/developer/setup">
+    Full developer reference: API endpoints, database schema, and contribution guide.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

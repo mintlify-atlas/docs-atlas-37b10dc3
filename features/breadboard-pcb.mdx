@@ -1,0 +1,107 @@
+---
+title: "Breadboard and PCB Layout Views"
+description: "Visualize your schematic as a breadboard prototype or PCB layout. Manage copper layers, route traces, set width presets, and view the ratsnest overlay."
+---
+
+ProtoPulse includes two physical layout views that sit between your schematic and your manufactured board: the **Breadboard View** for prototyping visualization and the **PCB Layout View** for production PCB design. Both views read from the same schematic, so component instances and net connectivity stay synchronized.
+
+## Breadboard View
+
+The Breadboard View renders a visual representation of your circuit as it would appear on a standard solderless breadboard. It is useful for:
+
+- Validating physical component placement before committing to PCB layout
+- Creating assembly instructions or build guides
+- Teaching electronics — showing how schematic symbols map to real components
+
+Components are shown in their physical breadboard-compatible representation (DIP packages, through-hole components, jumper wires). The view uses the **breadboard representation** defined in each component's Component Editor entry.
+
+### Placing and wiring components
+
+Drag components from the left panel onto the breadboard grid. Wires snap to breadboard tie-points (rows). The connectivity follows the schematic — the Breadboard View enforces the same nets you defined in the schematic, flagging any missing or extra connections.
+
+## PCB Layout View
+
+The PCB Layout View is where you place components and route copper traces for a physical printed circuit board. It reads footprints from each schematic component instance and displays the unrouted connections as a **ratsnest** — thin lines showing which pads need to be connected.
+
+### Layer management
+
+ProtoPulse supports the standard PCB layer stack:
+
+| Layer | Purpose |
+|-------|---------|
+| **F.Cu** (Top copper) | Signal traces and pads on the top side |
+| **B.Cu** (Bottom copper) | Signal traces and pads on the bottom side |
+| **F.Mask / B.Mask** | Solder mask openings (exposes copper pads) |
+| **F.Silkscreen / B.Silkscreen** | Component labels and reference designators |
+| **F.Paste / B.Paste** | Solder paste apertures for SMT reflow |
+| **Edge.Cuts** | Board outline / mechanical boundary |
+
+Select the active layer from the layer dropdown in the toolbar before routing.
+
+### Routing traces
+
+<Steps>
+  <Step title="Select the Route Traces tool">
+    Click the route tool in the PCB toolbar or press **X**. The cursor changes to a crosshair.
+  </Step>
+  <Step title="Click a pad to start routing">
+    Click on any unrouted pad. A trace begins on the active layer, following the ratsnest line to its destination pad.
+  </Step>
+  <Step title="Click the destination pad to finish">
+    Route to the destination pad and click to complete the trace. The ratsnest line disappears, indicating the connection is routed.
+  </Step>
+  <Step title="Add vias to switch layers">
+    Press **V** during routing to drop a via and switch to the other copper layer. This is useful for avoiding trace collisions.
+  </Step>
+</Steps>
+
+### Trace width presets
+
+ProtoPulse provides trace width presets for common signal classes:
+
+| Preset | Width | Typical use |
+|--------|-------|-------------|
+| **Signal** | 0.25 mm | Low-current digital and analog signals |
+| **Power** | 0.5 mm | Supply rails carrying moderate current |
+| **High Current** | 1.0 mm+ | Motor drives, battery feeds, USB power |
+
+Width presets respect the **Net Class** settings you defined in the schematic's Net Class Panel. Override individual trace widths by selecting a trace and editing its properties.
+
+### Ratsnest overlay
+
+The ratsnest shows all unrouted connections as thin lines connecting pad centers. As you route each connection, its ratsnest line disappears. When the ratsnest is empty, your board is fully routed.
+
+<Tip>
+Route power and ground traces first. Use wide traces (0.5–1.0 mm) for VCC and GND, then route signal traces afterward. This reduces noise and makes it easier to pass DRC.
+</Tip>
+
+### Auto-route
+
+ProtoPulse includes a basic auto-router accessible from the PCB toolbar. Trigger it via the **Auto-Route** button or ask the AI assistant:
+
+> *"Auto-route my PCB keeping power traces at least 0.5 mm wide."*
+
+Auto-route results should be reviewed — hand-routing critical signal paths (differential pairs, high-frequency traces) is still recommended.
+
+## From PCB to Gerber
+
+Once routing is complete, run **DRC** to validate clearances and drill sizes, then export your Gerbers from the Output view. The export bundles copper layers, solder mask, silkscreen, and drill files into a manufacturing-ready ZIP.
+
+<Note>
+ProtoPulse's PCB layout view is designed for 2-layer boards. Multi-layer inner layer support is on the roadmap.
+</Note>
+
+<CardGroup cols={2}>
+  <Card title="Design Validation" icon="shield-check" href="/features/validation">
+    Run DRC before exporting to catch spacing and drill errors.
+  </Card>
+  <Card title="Export Formats" icon="file-export" href="/features/export-formats">
+    Generate Gerber, drill, and pick-and-place files for manufacturing.
+  </Card>
+  <Card title="Schematic Capture" icon="microchip" href="/features/schematic-capture">
+    Review the schematic that drives PCB connectivity.
+  </Card>
+  <Card title="Component Editor" icon="puzzle-piece" href="/features/component-editor">
+    Define PCB footprints for custom components.
+  </Card>
+</CardGroup>

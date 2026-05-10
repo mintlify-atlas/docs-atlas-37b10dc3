@@ -1,0 +1,110 @@
+{
+  "projectType": "saas",
+  "projectName": "ProtoPulse",
+  "projectDescription": "An all-in-one browser-based electronics design platform for makers, combining schematic capture, architecture diagramming, PCB layout, SPICE simulation, BOM management, and an AI assistant with 82 tool actions — from first concept to Gerber files without leaving the browser.",
+  "theme": "almond",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "workspace-overview"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/architecture-editor",
+              "features/schematic-capture",
+              "features/breadboard-pcb",
+              "features/simulation",
+              "features/bom-management",
+              "features/component-editor",
+              "features/validation",
+              "features/export-formats"
+            ]
+          },
+          {
+            "group": "AI Assistant",
+            "pages": [
+              "ai/overview",
+              "ai/tools-reference",
+              "ai/prompting-tips"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Developer Reference",
+        "groups": [
+          {
+            "group": "Setup & Architecture",
+            "pages": [
+              "developer/setup",
+              "developer/system-architecture",
+              "developer/database-schema"
+            ]
+          },
+          {
+            "group": "API Reference",
+            "pages": [
+              "developer/api-overview",
+              "developer/circuit-api",
+              "developer/bom-api",
+              "developer/export-api"
+            ]
+          },
+          {
+            "group": "Contributing",
+            "pages": [
+              "developer/contributing",
+              "developer/code-conventions"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Schematic capture with ERC, Manhattan routing, hierarchical sheets, and real-time design validation",
+    "Architecture block diagram editor powered by React Flow with typed signal edges (SPI, I2C, UART, USB, Power, GPIO)",
+    "AI Design Assistant with 82 tool actions — places components, wires connections, populates BOM, runs DRC, exports files",
+    "SPICE simulation with AC/frequency analysis, Bode plots, and five filter topologies",
+    "14+ export formats: KiCad, Eagle, SPICE, BOM CSV, Gerber, drill files, pick-and-place, PDF, and more",
+    "Full BOM management with pricing, supplier data, snapshot diffing (ECO), and component lifecycle tracking",
+    "PCB layout view with layer management, trace routing, and ratsnest overlay",
+    "Component Editor with multi-view part design (breadboard, schematic symbol, PCB footprint, metadata)",
+    "Design Rule Checking (DRC) with manufacturer rule templates (JLCPCB, PCBWay, OSHPark)",
+    "Multi-model AI routing: Claude (Anthropic) and Gemini (Google) via SSE streaming"
+  ],
+  "publicApiSurface": [
+    "POST /api/projects — create project",
+    "GET /api/projects/:id — get project",
+    "POST /api/architecture/nodes — add architecture node",
+    "POST /api/architecture/edges — add architecture edge",
+    "GET /api/circuit-designs/:projectId — get circuit designs",
+    "POST /api/circuit-designs — create circuit design",
+    "POST /api/circuit-instances — place component instance",
+    "POST /api/circuit-nets — create net",
+    "POST /api/circuit-wires — draw wire",
+    "POST /api/bom-items — add BOM item",
+    "GET /api/bom-snapshots/:projectId — get BOM snapshots",
+    "POST /api/validation/run — run DRC/ERC",
+    "POST /api/chat — send AI message (SSE stream)",
+    "POST /api/export/:format — export design",
+    "POST /api/simulations/run — run SPICE simulation",
+    "GET /api/component-library — browse component library",
+    "POST /api/component-parts — create custom component",
+    "GET /api/history/:projectId — get design history",
+    "POST /api/seed — seed demo project data",
+    "GET /api/ai-actions/:projectId — get AI action audit log"
+  ]
+}
